@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ALPCAT 验证</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:system-ui,sans-serif}
+body{background:#fff;display:flex;justify-content:center;align-items:center;min-height:100vh}
+
+/* 主容器 - 现代圆角 */
+.alpcat-box{
+    width:90%;
+    max-width:400px;
+    background:#f7f7f7;
+    border:1px solid #e0e0e0;
+    border-radius:14px;
+    padding:18px;
+    display:flex;
+    align-items:center;
+    gap:14px;
+    cursor:pointer;
+    transition:all 0.25s ease;
+}
+.alpcat-box:hover{border-color:#ccc}
+
+/* 勾选框 - 现代无填充 */
+.alpcat-checkbox{
+    width:24px;
+    height:24px;
+    border:2px solid #aaa;
+    border-radius:6px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    transition:all 0.3s ease;
+    position:relative;
+}
+
+/* 成功状态 - 灰边框+黑勾 */
+.alpcat-checkbox.checked{
+    border-color:#2a2a2a;
+    background:transparent;
+    transform:scale(0.95);
+}
+
+/* 对勾动画 - 现代化绘制 */
+.alpcat-checkbox.checked::after{
+    content:'';
+    width:5px;
+    height:11px;
+    border-right:2px solid #000;
+    border-bottom:2px solid #000;
+    transform:rotate(45deg);
+    animation:checkTick 0.4s ease forwards;
+    position:absolute;
+    top:2px;
+}
+
+/* 对勾绘制动画 */
+@keyframes checkTick{
+    from{opacity:0;transform:rotate(45deg) scale(0.5)}
+    to{opacity:1;transform:rotate(45deg) scale(1)}
+}
+
+.alpcat-text{
+    flex:1;
+    font-size:16px;
+    color:#222;
+    transition:color 0.3s ease
+}
+.alpcat-label{
+    font-size:14px;
+    color:#888
+}
+</style>
+</head>
+<body>
+
+<div class="alpcat-box" id="alpcatBox">
+    <div class="alpcat-checkbox" id="alpcatCheckbox"></div>
+    <div class="alpcat-text" id="alpcatText">验证您是人类</div>
+    <div class="alpcat-label">ALP</div>
+</div>
+
+<script>
+const box = document.getElementById('alpcatBox');
+const check = document.getElementById('alpcatCheckbox');
+const text = document.getElementById('alpcatText');
+let verified = false;
+let mouseMoved = false;
+
+document.addEventListener('mousemove',()=>{ mouseMoved = true });
+
+function getFullEnv() {
+    let canvasId = '';
+    try {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = 200; canvas.height = 50;
+        ctx.font = '18px Arial';
+        ctx.fillText('ALPCAT-FINGERPRINT', 10, 25);
+        canvasId = canvas.toDataURL().slice(-20);
+    } catch(e){}
+
+    let webglId = '';
+    try {
+        const c = document.createElement('canvas');
+        const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+        webglId = gl.getParameter(gl.VERSION)+gl.getParameter(gl.VENDOR);
+    } catch(e){}
+
+    return {
+        ua: navigator.userAgent,
+        lang: navigator.language,
+        tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        cpu: navigator.hardwareConcurrency || 0,
+        mem: navigator.deviceMemory || 0,
+        sw: screen.width, sh: screen.height,
+        cw: window.innerWidth, ch: window.innerHeight,
+        canvas: canvasId, webgl: webglId,
+        touch: 'ontouchstart' in window,
+    };
+}
+
+box.addEventListener('click', async () => {
+    if (verified || !mouseMoved) {
+        text.textContent = '请正常操作验证';
+        return;
+    }
+    verified = true;
+    text.textContent = '验证中...';
+    box.style.pointerEvents = 'none';
+
+    const env = getFullEnv();
+    const q = new URLSearchParams(env).toString();
+
+    try {
+        const res = await fetch(`http://127.0.0.1:8080/verify_server.php?action=get_alpcat_token&${q}`);
+        const data = await res.json();
+
+        if (data.code === 200) {
+            setTimeout(()=>{
+                check.classList.add('checked');
+                text.textContent = '验证成功';
+                if(window.parent!==window){
+                    window.parent.postMessage({type:'alpcat_verified',token:data.token},'*');
+                }
+            },700);
+        } else {
+            text.textContent = '验证失败';
+        }
+    } catch(e) {
+        text.textContent = '网络异常';
+    }
+});
+</script>
+</body>
+</html>
+
